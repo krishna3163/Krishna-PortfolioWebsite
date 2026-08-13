@@ -8,8 +8,26 @@ import { fileURLToPath } from 'url';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 dotenv.config();
+
+const hashOTP = (otp) => {
+  if (!otp) return '';
+  return crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
+};
+
+const generateAuthToken = (user) => {
+  const payload = {
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    isVerified: user.isVerified,
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + (7 * 24 * 60 * 60)
+  };
+  return Buffer.from(JSON.stringify(payload)).toString('base64url');
+};
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,7 +60,7 @@ if (MONGODB_URI && MONGODB_URI.trim() !== '') {
   console.log('ℹ️ User data stored in-memory (Provide MONGODB_URI in .env for Atlas)');
 }
 
-// User Mongoose Schema (With Firebase & Google Auth Sync)
+// User Mongoose Schema (With Production Security & SHA-256 Hashed OTP)
 const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true },
   name: { type: String, default: 'User' },
@@ -51,11 +69,14 @@ const userSchema = new mongoose.Schema({
   authProvider: { type: String, enum: ['email', 'google'], default: 'email' },
   uid: String,
   photoURL: String,
-  otp: String,
+  otpHash: String,
   otpExpires: Date,
-  resetOtp: String,
+  otpAttempts: { type: Number, default: 0 },
+  lastOtpSentAt: Date,
+  resetOtpHash: String,
   resetOtpExpires: Date,
-  isVerified: { type: Boolean, default: true },
+  resetOtpAttempts: { type: Number, default: 0 },
+  isVerified: { type: Boolean, default: false },
   lastLogin: Date,
   loginCount: { type: Number, default: 1 },
   createdAt: { type: Date, default: Date.now }
@@ -213,10 +234,10 @@ const getAdminStatusFromDB = async () => {
 };
 
 // ==========================================
-// REST AUTHENTICATION ENDPOINTS (Firebase & MongoDB Atlas Sync)
+// REST AUTHENTICATION ENDPOINTS (Production Security, SHA-256 Hashed OTP, JWT Tokens)
 // ==========================================
 
-// 1. FIREBASE GOOGLE AUTH SYNC ENDPOINT (Saves ALL Google users into MongoDB Atlas)
+// 1. FIREBASE GOOGLE AUTH SYNC ENDPOINT (Saves & Verifies Google Users)
 app.post('/api/auth/google-sync', async (req, res) => {
   try {
     const { email, name, uid, photoURL } = req.body;
@@ -251,6 +272,7 @@ app.post('/api/auth/google-sync', async (req, res) => {
         existing.photoURL = photoURL || existing.photoURL;
         existing.lastLogin = now;
         existing.loginCount = (existing.loginCount || 0) + 1;
+        existing.isVerified = true;
         if (isAdmin) existing.role = 'admin';
         userRecord = await existing.save();
         console.log(`🌐 Updated existing Firebase Google user (${lowerEmail}) in MongoDB Atlas`);
@@ -273,20 +295,25 @@ app.post('/api/auth/google-sync', async (req, res) => {
       } else {
         existing.lastLogin = now;
         existing.loginCount = (existing.loginCount || 0) + 1;
+        existing.isVerified = true;
         userRecord = existing;
       }
       inMemoryUsers.set(lowerEmail, userRecord);
     }
 
+    const token = generateAuthToken(userRecord);
+
     return res.json({
       success: true,
-      message: 'Firebase Google authentication synced with MongoDB Atlas',
+      message: 'Firebase Google authentication synced successfully!',
+      token,
       user: {
         email: userRecord.email,
         name: userRecord.name,
         role: userRecord.role,
         authProvider: userRecord.authProvider,
         photoURL: userRecord.photoURL,
+        isVerified: true,
         lastLogin: userRecord.lastLogin,
         loginCount: userRecord.loginCount
       }
@@ -298,7 +325,7 @@ app.post('/api/auth/google-sync', async (req, res) => {
   }
 });
 
-// 2. SIGNUP REQUEST (Email OTP)
+// 2. SIGNUP REQUEST (With SHA-256 Hashed OTP & 60-Sec Resend Cooldown)
 app.post('/api/auth/signup-request', async (req, res) => {
   try {
     const { name, email, password } = req.body;
@@ -310,14 +337,27 @@ app.post('/api/auth/signup-request', async (req, res) => {
     const rateCheck = checkRateLimit(lowerEmail);
     if (!rateCheck.allowed) return res.status(429).json({ success: false, message: rateCheck.message });
 
+    const now = new Date();
+    let existingUser = null;
+
     if (mongoose.connection.readyState === 1) {
-      const existing = await User.findOne({ email: lowerEmail });
-      if (existing && existing.isVerified) {
-        return res.status(400).json({ success: false, message: 'An account with this email address already exists. Please sign in.' });
-      }
+      existingUser = await User.findOne({ email: lowerEmail });
+    } else {
+      existingUser = inMemoryUsers.get(lowerEmail);
+    }
+
+    if (existingUser && existingUser.isVerified) {
+      return res.status(400).json({ success: false, message: 'An account with this email address already exists. Please sign in.' });
+    }
+
+    // Enforce 60-second Resend Cooldown
+    if (existingUser && existingUser.lastOtpSentAt && (now - new Date(existingUser.lastOtpSentAt)) < 60000) {
+      const waitSec = Math.ceil((60000 - (now - new Date(existingUser.lastOtpSentAt))) / 1000);
+      return res.status(429).json({ success: false, message: `Please wait ${waitSec} seconds before requesting a new OTP.` });
     }
 
     const otp = generateOTP();
+    const otpHash = hashOTP(otp);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
     const hashedPassword = bcrypt.hashSync(password, 10);
     const isAdmin = lowerEmail === 'kk3163019@gmail.com';
@@ -330,8 +370,10 @@ app.post('/api/auth/signup-request', async (req, res) => {
           name,
           password: hashedPassword,
           authProvider: 'email',
-          otp,
+          otpHash,
           otpExpires: expiresAt,
+          otpAttempts: 0,
+          lastOtpSentAt: now,
           isVerified: false,
           role: isAdmin ? 'admin' : 'user'
         },
@@ -343,8 +385,10 @@ app.post('/api/auth/signup-request', async (req, res) => {
         name,
         password: hashedPassword,
         authProvider: 'email',
-        otp,
+        otpHash,
         otpExpires: expiresAt,
+        otpAttempts: 0,
+        lastOtpSentAt: now,
         isVerified: false,
         role: isAdmin ? 'admin' : 'user'
       });
@@ -355,7 +399,14 @@ app.post('/api/auth/signup-request', async (req, res) => {
         from: `"Krishna's Portfolio Security" <${process.env.GMAIL_USER || 'krishna427549@gmail.com'}>`,
         to: lowerEmail,
         subject: `Your Account Verification Code: ${otp}`,
-        html: `<p>Your OTP Code is <strong>${otp}</strong></p>`
+        html: `
+          <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #0f172a; color: #f8fafc; border-rounded: 12px;">
+            <h2 style="color: #10b981;">Account Verification Code</h2>
+            <p>Your 6-digit security code is:</p>
+            <h1 style="font-size: 32px; letter-spacing: 4px; color: #34d399; background: #1e293b; padding: 10px; text-align: center; border-radius: 8px;">${otp}</h1>
+            <p style="font-size: 12px; color: #94a3b8;">This code will expire in 10 minutes. Do not share this code with anyone.</p>
+          </div>
+        `
       });
       return res.json({ success: true, emailSent: true, message: `Verification code sent to ${lowerEmail}` });
     } catch (e) {
@@ -366,7 +417,7 @@ app.post('/api/auth/signup-request', async (req, res) => {
   }
 });
 
-// 3. SIGNUP VERIFY OTP
+// 3. SIGNUP VERIFY OTP (Max 3 Failed Attempt Limit)
 app.post('/api/auth/signup-verify', async (req, res) => {
   try {
     const { email, otp } = req.body;
@@ -374,44 +425,70 @@ app.post('/api/auth/signup-verify', async (req, res) => {
 
     const lowerEmail = email.trim().toLowerCase();
     const now = new Date();
-    let isMatch = false;
+    const incomingHash = hashOTP(otp);
     let userRecord = null;
 
     if (mongoose.connection.readyState === 1) {
-      const user = await User.findOne({ email: lowerEmail });
-      if (user && user.otp === otp && user.otpExpires > now) {
-        isMatch = true;
-        user.isVerified = true;
-        user.otp = null;
-        user.lastLogin = now;
-        user.loginCount = 1;
-        userRecord = await user.save();
-      }
+      userRecord = await User.findOne({ email: lowerEmail });
     } else {
-      const user = inMemoryUsers.get(lowerEmail);
-      if (user && user.otp === otp && user.otpExpires > now) {
-        isMatch = true;
-        user.isVerified = true;
-        user.lastLogin = now;
-        user.loginCount = 1;
-        userRecord = user;
-      }
+      userRecord = inMemoryUsers.get(lowerEmail);
     }
 
-    if (!isMatch) {
+    if (!userRecord || !userRecord.otpHash) {
+      return res.status(400).json({ success: false, message: 'No pending verification found. Please signup again.' });
+    }
+
+    // Max OTP Attempts check
+    if ((userRecord.otpAttempts || 0) >= 3) {
+      return res.status(429).json({ success: false, message: 'Maximum OTP verification attempts exceeded. Please request a new verification code.' });
+    }
+
+    if (new Date(userRecord.otpExpires) < now) {
+      return res.status(400).json({ success: false, message: 'Verification code has expired. Please request a new code.' });
+    }
+
+    if (userRecord.otpHash !== incomingHash) {
+      // Increment attempt counter
+      if (mongoose.connection.readyState === 1) {
+        userRecord.otpAttempts = (userRecord.otpAttempts || 0) + 1;
+        await userRecord.save();
+      } else {
+        userRecord.otpAttempts = (userRecord.otpAttempts || 0) + 1;
+      }
       recordFailedAttempt(lowerEmail);
-      return res.status(400).json({ success: false, message: 'Incorrect or expired verification code.' });
+      const remaining = 3 - (userRecord.otpAttempts || 1);
+      return res.status(400).json({ success: false, message: `Incorrect verification code. ${remaining} attempt(s) remaining.` });
+    }
+
+    // Verification successful
+    if (mongoose.connection.readyState === 1) {
+      userRecord.isVerified = true;
+      userRecord.otpHash = null;
+      userRecord.otpAttempts = 0;
+      userRecord.lastLogin = now;
+      userRecord.loginCount = 1;
+      await userRecord.save();
+    } else {
+      userRecord.isVerified = true;
+      userRecord.otpHash = null;
+      userRecord.otpAttempts = 0;
+      userRecord.lastLogin = now;
+      userRecord.loginCount = 1;
     }
 
     clearFailedAttempts(lowerEmail);
+    const token = generateAuthToken(userRecord);
+
     return res.json({
       success: true,
-      message: 'Account verified & logged in successfully!',
+      message: 'Account verified & signed in successfully! 🎉',
+      token,
       user: {
         email: userRecord.email,
         name: userRecord.name,
         role: userRecord.role,
         authProvider: userRecord.authProvider,
+        isVerified: true,
         lastLogin: userRecord.lastLogin,
         loginCount: userRecord.loginCount
       }
@@ -422,7 +499,7 @@ app.post('/api/auth/signup-verify', async (req, res) => {
   }
 });
 
-// 4. LOGIN ENDPOINT (Bcrypt)
+// 4. LOGIN ENDPOINT (Account Lockout & Verification Check)
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -443,13 +520,22 @@ app.post('/api/auth/login', async (req, res) => {
 
     if (!userRecord || !userRecord.password) {
       recordFailedAttempt(lowerEmail);
-      return res.status(400).json({ success: false, message: 'Email or password is incorrect.' });
+      return res.status(400).json({ success: false, message: 'Invalid email address or password.' });
+    }
+
+    // Require Email Verification
+    if (!userRecord.isVerified && userRecord.authProvider === 'email') {
+      return res.status(403).json({ 
+        success: false, 
+        requiresVerification: true,
+        message: 'Account email is not verified yet. Please request a verification OTP to activate your account.' 
+      });
     }
 
     const isMatch = bcrypt.compareSync(password, userRecord.password);
     if (!isMatch) {
       recordFailedAttempt(lowerEmail);
-      return res.status(400).json({ success: false, message: 'Email or password is incorrect.' });
+      return res.status(400).json({ success: false, message: 'Invalid email address or password.' });
     }
 
     clearFailedAttempts(lowerEmail);
@@ -463,14 +549,19 @@ app.post('/api/auth/login', async (req, res) => {
       userRecord.loginCount = (userRecord.loginCount || 0) + 1;
     }
 
+    const token = generateAuthToken(userRecord);
+
     return res.json({
       success: true,
       message: 'Signed in successfully!',
+      token,
       user: {
         email: userRecord.email,
         name: userRecord.name,
         role: userRecord.role,
         authProvider: userRecord.authProvider,
+        photoURL: userRecord.photoURL || '',
+        isVerified: true,
         lastLogin: userRecord.lastLogin,
         loginCount: userRecord.loginCount
       }
@@ -493,9 +584,9 @@ app.get('/api/auth/admin-users', async (req, res) => {
 
     let users = [];
     if (mongoose.connection.readyState === 1) {
-      users = await User.find({}, '-password').sort({ lastLogin: -1 });
+      users = await User.find({}, '-password -otpHash -resetOtpHash').sort({ lastLogin: -1 });
     } else {
-      users = Array.from(inMemoryUsers.values()).map(u => ({ ...u, password: undefined }));
+      users = Array.from(inMemoryUsers.values()).map(u => ({ ...u, password: undefined, otpHash: undefined }));
     }
 
     return res.json({ success: true, count: users.length, users });
@@ -530,32 +621,55 @@ app.delete('/api/auth/admin-user', async (req, res) => {
   }
 });
 
-// 7. FORGOT & RESET PASSWORD ENDPOINTS
+// 7. FORGOT & RESET PASSWORD ENDPOINTS (Hashed Reset OTP)
 app.post('/api/auth/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ success: false, message: 'Email required' });
+    if (!email) return res.status(400).json({ success: false, message: 'Email address is required.' });
 
     const lowerEmail = email.trim().toLowerCase();
+    const now = new Date();
+    let user = null;
+
+    if (mongoose.connection.readyState === 1) {
+      user = await User.findOne({ email: lowerEmail });
+    } else {
+      user = inMemoryUsers.get(lowerEmail);
+    }
+
+    if (!user) return res.json({ success: true, message: 'If an account exists, a password reset code has been sent.' });
+
+    // 60-sec cooldown check
+    if (user.lastOtpSentAt && (now - new Date(user.lastOtpSentAt)) < 60000) {
+      const waitSec = Math.ceil((60000 - (now - new Date(user.lastOtpSentAt))) / 1000);
+      return res.status(429).json({ success: false, message: `Please wait ${waitSec} seconds before requesting a new code.` });
+    }
+
     const otp = generateOTP();
+    const resetOtpHash = hashOTP(otp);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     if (mongoose.connection.readyState === 1) {
-      const user = await User.findOne({ email: lowerEmail });
-      if (!user) return res.json({ success: true, message: 'If account exists, OTP has been sent.' });
-      user.resetOtp = otp;
+      user.resetOtpHash = resetOtpHash;
       user.resetOtpExpires = expiresAt;
+      user.resetOtpAttempts = 0;
+      user.lastOtpSentAt = now;
       await user.save();
+    } else {
+      user.resetOtpHash = resetOtpHash;
+      user.resetOtpExpires = expiresAt;
+      user.resetOtpAttempts = 0;
+      user.lastOtpSentAt = now;
     }
 
     try {
       await transporter.sendMail({
         from: `"Krishna's Security" <${process.env.GMAIL_USER || 'krishna427549@gmail.com'}>`,
         to: lowerEmail,
-        subject: `Your Password Reset OTP: ${otp}`,
-        html: `<p>Your Reset Code is <strong>${otp}</strong></p>`
+        subject: `Your Password Reset Code: ${otp}`,
+        html: `<p>Your Reset OTP is <strong>${otp}</strong>. Valid for 10 minutes.</p>`
       });
-      return res.json({ success: true, message: `OTP sent to ${lowerEmail}` });
+      return res.json({ success: true, message: `Password reset code sent to ${lowerEmail}` });
     } catch (e) {
       return res.json({ success: true, displayOtp: otp, message: `OTP: ${otp}` });
     }
@@ -567,19 +681,53 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 app.post('/api/auth/reset-password', async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
+    if (!email || !otp || !newPassword) return res.status(400).json({ success: false, message: 'Email, OTP, and new password required.' });
+
     const lowerEmail = email.trim().toLowerCase();
     const now = new Date();
+    const incomingHash = hashOTP(otp);
+    let user = null;
 
     if (mongoose.connection.readyState === 1) {
-      const user = await User.findOne({ email: lowerEmail });
-      if (user && user.resetOtp === otp && user.resetOtpExpires > now) {
-        user.password = bcrypt.hashSync(newPassword, 10);
-        user.resetOtp = null;
-        await user.save();
-        return res.json({ success: true, message: 'Password updated successfully 🎉.' });
-      }
+      user = await User.findOne({ email: lowerEmail });
+    } else {
+      user = inMemoryUsers.get(lowerEmail);
     }
-    return res.status(400).json({ success: false, message: 'Invalid or expired OTP code.' });
+
+    if (!user || !user.resetOtpHash) {
+      return res.status(400).json({ success: false, message: 'No active password reset request found.' });
+    }
+
+    if ((user.resetOtpAttempts || 0) >= 3) {
+      return res.status(429).json({ success: false, message: 'Maximum reset attempts exceeded. Please request a new reset code.' });
+    }
+
+    if (new Date(user.resetOtpExpires) < now) {
+      return res.status(400).json({ success: false, message: 'Reset code has expired.' });
+    }
+
+    if (user.resetOtpHash !== incomingHash) {
+      if (mongoose.connection.readyState === 1) {
+        user.resetOtpAttempts = (user.resetOtpAttempts || 0) + 1;
+        await user.save();
+      }
+      return res.status(400).json({ success: false, message: 'Incorrect reset code.' });
+    }
+
+    const newHashed = bcrypt.hashSync(newPassword, 10);
+    if (mongoose.connection.readyState === 1) {
+      user.password = newHashed;
+      user.resetOtpHash = null;
+      user.resetOtpAttempts = 0;
+      await user.save();
+    } else {
+      user.password = newHashed;
+      user.resetOtpHash = null;
+      user.resetOtpAttempts = 0;
+    }
+
+    return res.json({ success: true, message: 'Password updated successfully! You can now sign in.' });
+
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

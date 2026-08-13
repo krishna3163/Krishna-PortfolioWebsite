@@ -74,7 +74,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
 
   useEffect(() => {
     if (activeUser && activeUser.email) {
-      fetch(`http://localhost:5000/api/chat/user-conversations?email=${encodeURIComponent(activeUser.email)}`)
+      fetch(`/api/chat/user-conversations?email=${encodeURIComponent(activeUser.email)}`)
         .then(res => res.json())
         .then(data => {
           if (data.success) setUserConversations(data.conversations);
@@ -122,7 +122,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
       }
 
       // Sync user data to MongoDB Atlas
-      const syncRes = await fetch('http://localhost:5000/api/auth/google-sync', {
+      const syncRes = await fetch('/api/auth/google-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fbResult.user)
@@ -132,6 +132,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
       if (syncData.success) {
         setSuccessMsg('Signed in with Google! Saved in MongoDB Atlas.');
         setActiveUser(syncData.user);
+        if (syncData.token) localStorage.setItem('krishna_auth_token', syncData.token);
         localStorage.setItem('krishna_user_session', JSON.stringify(syncData.user));
         if (onLoginSuccess) onLoginSuccess(syncData.user);
         setTimeout(() => switchMode('profile'), 1000);
@@ -157,7 +158,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
     setErrorMsg('');
 
     try {
-      const res = await fetch('http://localhost:5000/api/auth/login', {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -167,6 +168,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
       if (data.success) {
         setSuccessMsg(data.message);
         setActiveUser(data.user);
+        if (data.token) localStorage.setItem('krishna_auth_token', data.token);
         if (rememberMe) {
           localStorage.setItem('krishna_user_session', JSON.stringify(data.user));
         }
@@ -198,7 +200,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
     setErrorMsg('');
 
     try {
-      const res = await fetch('http://localhost:5000/api/auth/signup-request', {
+      const res = await fetch('/api/auth/signup-request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, password }),
@@ -231,7 +233,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
     setErrorMsg('');
 
     try {
-      const res = await fetch('http://localhost:5000/api/auth/signup-verify', {
+      const res = await fetch('/api/auth/signup-verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, otp }),
@@ -241,6 +243,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
       if (data.success) {
         setSuccessMsg('Account verified & saved in MongoDB Atlas!');
         setActiveUser(data.user);
+        if (data.token) localStorage.setItem('krishna_auth_token', data.token);
         localStorage.setItem('krishna_user_session', JSON.stringify(data.user));
         if (onLoginSuccess) onLoginSuccess(data.user);
         setTimeout(() => switchMode('profile'), 1000);
@@ -256,6 +259,7 @@ export const AuthModal = ({ isOpen, onClose, onLoginSuccess }) => {
 
   const handleLogout = () => {
     localStorage.removeItem('krishna_user_session');
+    localStorage.removeItem('krishna_auth_token');
     setActiveUser(null);
     if (onLoginSuccess) onLoginSuccess(null);
     switchMode('login');
