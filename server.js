@@ -795,7 +795,129 @@ app.post('/api/chat/resolve', async (req, res) => {
   }
 });
 
-// Socket.io Events
+// ==========================================
+// AI PORTFOLIO ASSISTANT ENDPOINT (Grounded in Portfolio Intelligence)
+// ==========================================
+
+const portfolioKnowledge = {
+  name: "Krishna Kumar",
+  title: "Java Backend Developer & Computer Science Undergraduate (AKTU '27)",
+  location: "Lucknow, Uttar Pradesh, India",
+  email: "kk3163019@gmail.com",
+  phone: "+91 8210763241",
+  github: "https://github.com/krishna3163",
+  leetcode: "https://leetcode.com/u/krishna0858 (100+ Solved in Java)",
+  linkedin: "https://linkedin.com/in/krishna0858",
+  statusBadge: "Available for Software & Backend Internships",
+  topProject: "AI Healthcare & Hospital Management System (Spring Boot 3 + Google Gemini API + PostgreSQL)",
+  androidProject: "Focus Pet – Productivity Pomodoro App built with Java & Android SDK",
+  studentProject: "Student Management System REST API Suite with Spring Security & Role-Based Access Control",
+  leetcodeStats: "100+ Solved in Java covering Arrays, Dynamic Programming, Binary Trees, Graphs, and Hash Tables",
+  skills: "Java 17, Spring Boot 3, Spring Security 6, Spring Data JPA, PostgreSQL, MySQL, Google Gemini API, REST APIs, Microservices, Python, C, JavaScript, React, Git, Postman, Docker, Data Structures & Algorithms",
+  education: "B.Tech in Computer Science & Engineering at Ambalika Institute of Management and Technology (AKTU Lucknow), Expected 2027, CGPA 7.0+"
+};
+
+const queryPortfolioAI = async (query) => {
+  const q = query.toLowerCase();
+
+  // If Gemini API Key is configured in environment
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${process.env.GEMINI_API_KEY}`;
+      const payload = {
+        contents: [{
+          parts: [{
+            text: `You are Krishna's AI Portfolio Assistant. Answer questions accurately based strictly on Krishna's profile data:
+Profile: ${JSON.stringify(portfolioKnowledge)}
+User Question: "${query}"
+Rules: Be professional, concise, encouraging, and mention Krishna's strong Java Spring Boot & 100+ LeetCode background.`
+          }]
+        }]
+      };
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (data && data.candidates && data.candidates[0]?.content?.parts[0]?.text) {
+        return data.candidates[0].content.parts[0].text;
+      }
+    } catch (e) {
+      console.warn('Gemini API query error fallbacking to grounded matcher:', e.message);
+    }
+  }
+
+  // Intelligent Grounded Matcher Fallback
+  if (q.includes('spring boot') || q.includes('best project') || q.includes('hospital') || q.includes('flagship')) {
+    return `Krishna's flagship project is the **AI Healthcare & Hospital Management System**. It is built using Java 17, Spring Boot 3 microservices, PostgreSQL, Spring Security, and Google Gemini API for real-time patient symptom triage before booking appointments! 🚀`;
+  }
+  if (q.includes('leetcode') || q.includes('dsa') || q.includes('coding') || q.includes('problems')) {
+    return `Krishna has solved **100+ LeetCode problems** in Java, mastering core topics like Dynamic Programming, Graphs (BFS/DFS), Binary Trees, Arrays, and Sliding Window techniques with optimal time/space complexity! 🧩`;
+  }
+  if (q.includes('android') || q.includes('focus pet') || q.includes('mobile') || q.includes('app')) {
+    return `Krishna built **Focus Pet**, a productivity Android application in Java based on the Pomodoro technique. It features custom focus timers, notification distraction blocking, and dark/light themes! 📱`;
+  }
+  if (q.includes('skills') || q.includes('technologies') || q.includes('stack') || q.includes('java')) {
+    return `Krishna's core technical stack includes **Java 17, Spring Boot, Spring Security, Spring Data JPA, PostgreSQL, REST APIs, Google Gemini API, Microservices, Python, React, Git, and Postman**. ⚡`;
+  }
+  if (q.includes('contact') || q.includes('email') || q.includes('hire') || q.includes('reach')) {
+    return `You can reach Krishna directly at **kk3163019@gmail.com** or via phone **+91 8210763241**. He is currently available for Software & Backend Developer Internships! 📬`;
+  }
+  if (q.includes('education') || q.includes('college') || q.includes('aktu') || q.includes('cgpa')) {
+    return `Krishna is pursuing B.Tech in Computer Science & Engineering at Ambalika Institute of Management and Technology (AKTU, Lucknow) with a 7.0+ CGPA, graduating in 2027. 🎓`;
+  }
+  if (q.includes('resume')) {
+    return `You can view and download Krishna's official PDF resume by clicking the **'Resume'** button in the navbar or typing 'resume' in the CLI terminal! 📄`;
+  }
+
+  return `Krishna Kumar is a Java Backend Developer & CS undergraduate (AKTU '27) with 100+ LeetCode solved, specialized in Spring Boot microservices and Google Gemini AI. Feel free to ask about his projects, skills, resume, or contact details! 🤖`;
+};
+
+app.post('/api/ai/ask', async (req, res) => {
+  try {
+    const { question } = req.body;
+    if (!question || question.trim() === '') {
+      return res.status(400).json({ success: false, message: 'Question required' });
+    }
+    const answer = await queryPortfolioAI(question.trim());
+    return res.json({ success: true, answer });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ==========================================
+// PRIVACY-FRIENDLY ANALYTICS ENDPOINTS
+// ==========================================
+
+const analyticsData = {
+  visits: 128,
+  projectViews: 342,
+  resumeDownloads: 89,
+  chatSessions: 47,
+  lastUpdated: new Date()
+};
+
+app.post('/api/analytics/track', (req, res) => {
+  try {
+    const { type } = req.body;
+    if (type === 'visit') analyticsData.visits += 1;
+    if (type === 'project') analyticsData.projectViews += 1;
+    if (type === 'resume') analyticsData.resumeDownloads += 1;
+    if (type === 'chat') analyticsData.chatSessions += 1;
+    analyticsData.lastUpdated = new Date();
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false });
+  }
+});
+
+app.get('/api/analytics/stats', (req, res) => {
+  return res.json({ success: true, stats: analyticsData });
+});
+
+// Socket.io Events with Typing Indicators
 io.on('connection', (socket) => {
   socket.on('join_conversation', ({ conversationId }) => {
     if (conversationId) socket.join(conversationId);
@@ -805,6 +927,25 @@ io.on('connection', (socket) => {
       socket.join('admin_room');
     }
   });
+
+  socket.on('typing_start', ({ conversationId, senderType }) => {
+    if (conversationId) {
+      socket.to(conversationId).emit('user_typing_start', { senderType });
+      if (senderType === 'visitor') {
+        io.to('admin_room').emit('user_typing_start', { conversationId, senderType });
+      }
+    }
+  });
+
+  socket.on('typing_stop', ({ conversationId, senderType }) => {
+    if (conversationId) {
+      socket.to(conversationId).emit('user_typing_stop', { senderType });
+      if (senderType === 'visitor') {
+        io.to('admin_room').emit('user_typing_stop', { conversationId, senderType });
+      }
+    }
+  });
+
   socket.on('send_chat_message', async (data) => {
     const { conversationId, senderType, senderName, message } = data;
     const now = new Date();
@@ -826,7 +967,23 @@ io.on('connection', (socket) => {
         { lastMessage: message, lastMessageAt: now, $inc: { unreadCount: senderType === 'visitor' ? 1 : 0 } },
         { returnDocument: 'after' }
       );
+    } else {
+      msgRecord = {
+        messageId: msgId,
+        conversationId,
+        senderType,
+        senderName: senderName || 'Visitor',
+        message,
+        createdAt: now
+      };
+      convRecord = {
+        conversationId,
+        visitorName: senderName || 'Visitor',
+        lastMessage: message,
+        lastMessageAt: now
+      };
     }
+
     io.to(conversationId).emit('new_chat_message', msgRecord);
     io.to('admin_room').emit('admin_new_message', { message: msgRecord, conversation: convRecord });
   });
@@ -836,3 +993,4 @@ const PORT = process.env.PORT || 5000;
 httpServer.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
 });
+

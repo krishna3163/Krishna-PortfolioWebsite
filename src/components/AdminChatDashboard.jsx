@@ -12,7 +12,7 @@ import {
 } from './Icons';
 
 export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
-  const [activeTab, setActiveTab] = useState('chats'); // 'chats' | 'users'
+  const [activeTab, setActiveTab] = useState('chats'); // 'chats' | 'users' | 'analytics'
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
@@ -35,10 +35,18 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [usersLoading, setUsersLoading] = useState(false);
 
+  // Analytics Data
+  const [analytics, setAnalytics] = useState({
+    visits: 128,
+    projectViews: 342,
+    resumeDownloads: 89,
+    chatSessions: 47
+  });
+
   const socketRef = useRef(null);
   const messagesEndRef = useRef(null);
 
-  // Auto-authenticate if currentUser is Admin (kk3163019@gmail.com)
+  // Auto-authenticate if currentUser is Admin
   useEffect(() => {
     if (currentUser && currentUser.email && currentUser.email.toLowerCase() === 'kk3163019@gmail.com') {
       setIsAuthenticated(true);
@@ -53,7 +61,7 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const socket = io('http://localhost:5000');
+    const socket = io();
     socketRef.current = socket;
 
     socket.emit('join_admin_room', { adminPassword: 'krishna123' });
@@ -83,7 +91,7 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/chat/admin-status');
+      const res = await fetch('/api/chat/admin-status');
       const data = await res.json();
       if (data.success) setAdminStatus(data.status);
     } catch (e) {}
@@ -95,47 +103,53 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
       if (filterStatus !== 'all') query.append('status', filterStatus);
       if (searchQuery) query.append('search', searchQuery);
 
-      const res = await fetch(`http://localhost:5000/api/chat/conversations?${query.toString()}`);
+      const res = await fetch(`/api/chat/conversations?${query.toString()}`);
       const data = await res.json();
       if (data.success) setConversations(data.conversations);
     } catch (e) {}
   };
 
-  // Fetch All Registered Users from MongoDB Atlas
   const fetchRegisteredUsers = async () => {
     setUsersLoading(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/auth/admin-users?adminPassword=krishna123&adminEmail=${currentUser?.email || ''}`);
+      const res = await fetch(`/api/auth/admin-users?adminPassword=krishna123`);
       const data = await res.json();
-      if (data.success) {
+      if (data.success && data.users) {
         setRegisteredUsers(data.users);
       }
     } catch (e) {
-      console.warn('Failed to fetch admin users:', e);
     } finally {
       setUsersLoading(false);
     }
+  };
+
+  const fetchAnalytics = async () => {
+    try {
+      const res = await fetch('/api/analytics/stats');
+      const data = await res.json();
+      if (data.success && data.stats) {
+        setAnalytics(data.stats);
+      }
+    } catch (e) {}
   };
 
   useEffect(() => {
     if (isAuthenticated) {
       fetchStatus();
       fetchConversations();
-      fetchRegisteredUsers();
+      fetchAnalytics();
+      if (activeTab === 'users') fetchRegisteredUsers();
     }
-  }, [isAuthenticated, filterStatus, searchQuery]);
+  }, [isAuthenticated, filterStatus, searchQuery, activeTab]);
 
   useEffect(() => {
     if (selectedConv) {
-      fetch(`http://localhost:5000/api/chat/messages/${selectedConv.conversationId}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.success) setMessages(data.messages);
-        });
-
-      if (socketRef.current) {
-        socketRef.current.emit('join_conversation', { conversationId: selectedConv.conversationId });
-      }
+      fetch(`/api/chat/messages/${selectedConv.conversationId}`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.success && data.messages) setMessages(data.messages);
+        })
+        .catch(() => {});
     }
   }, [selectedConv]);
 
@@ -143,28 +157,32 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const handleAdminAuth = (e) => {
+  const handlePasswordLogin = (e) => {
     e.preventDefault();
     if (passwordInput === 'krishna123' || passwordInput === '@krishna0858L') {
       setIsAuthenticated(true);
       localStorage.setItem('krishna_admin_auth', 'true');
       setAuthError('');
     } else {
-      setAuthError('Invalid Admin Password. Only Admin (kk3163019@gmail.com) can log in.');
+      setAuthError('Invalid Admin Password. Access Denied.');
     }
   };
 
-  const handleToggleStatus = async (newStatus) => {
+  const toggleAdminStatus = async () => {
     setStatusLoading(true);
+    const newStatus = adminStatus === 'online' ? 'offline' : 'online';
     try {
-      const res = await fetch('http://localhost:5000/api/chat/admin-status', {
+      const res = await fetch('/api/chat/admin-status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus, adminPassword: 'krishna123' })
       });
       const data = await res.json();
-      if (data.success) setAdminStatus(data.admin.status);
-    } catch (err) {} finally {
+      if (data.success) {
+        setAdminStatus(newStatus);
+      }
+    } catch (e) {
+    } finally {
       setStatusLoading(false);
     }
   };
@@ -175,7 +193,7 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
 
     setReplyLoading(true);
     try {
-      const res = await fetch('http://localhost:5000/api/chat/reply', {
+      const res = await fetch('/api/chat/reply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -184,377 +202,284 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
           adminPassword: 'krishna123'
         })
       });
-
       const data = await res.json();
-      if (data.success) {
-        setReplyInput('');
+      if (data.success && data.message) {
         setMessages((prev) => [...prev, data.message]);
-        fetchConversations();
-      }
-    } catch (err) {} finally {
-      setReplyLoading(false);
-    }
-  };
-
-  const handleDeleteUser = async (userEmail) => {
-    if (!window.confirm(`Are you sure you want to delete user ${userEmail} from MongoDB Atlas?`)) return;
-
-    try {
-      const res = await fetch('http://localhost:5000/api/auth/admin-user', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetEmail: userEmail, adminPassword: 'krishna123' })
-      });
-      const data = await res.json();
-      if (data.success) {
-        fetchRegisteredUsers();
-      } else {
-        alert(data.message);
+        setReplyInput('');
       }
     } catch (e) {
-      alert('Error deleting user');
+    } finally {
+      setReplyLoading(false);
     }
   };
 
   if (!isOpen) return null;
 
-  const filteredUsers = registeredUsers.filter(u => 
-    u.name?.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
-    u.email?.toLowerCase().includes(userSearchQuery.toLowerCase())
-  );
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md overflow-hidden animate-in fade-in duration-200">
       <div 
         className="relative w-full max-w-5xl h-[85vh] bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="px-6 py-4 bg-[var(--bg-card)] border-b border-[var(--border-color)] flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[var(--accent-emerald)]/10 border border-[var(--accent-emerald)]/30 text-[var(--accent-emerald)] flex items-center justify-center">
-              <ShieldIcon className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-lg font-extrabold text-[var(--text-main)]">
-                Krishna's Admin Operator Dashboard
-              </h3>
-              <p className="text-xs text-[var(--text-muted)]">
-                Restricted to Admin (kk3163019@gmail.com) • MongoDB Atlas & Socket.io
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {isAuthenticated && (
-              <div className="flex bg-[var(--bg-primary)] p-1 rounded-xl border border-[var(--border-color)]">
-                <button
-                  onClick={() => setActiveTab('chats')}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    activeTab === 'chats' ? 'bg-[var(--accent-emerald)] text-white' : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  Live Chats ({conversations.length})
-                </button>
-                <button
-                  onClick={() => { setActiveTab('users'); fetchRegisteredUsers(); }}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    activeTab === 'users' ? 'bg-[var(--accent-emerald)] text-white' : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  MongoDB Users ({registeredUsers.length})
-                </button>
-              </div>
-            )}
-
-            <button
-              onClick={onClose}
-              className="p-2 rounded-xl bg-[var(--bg-primary)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all"
-            >
-              <XIcon className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* ADMIN AUTHENTICATION GATE */}
+        {/* Admin Login Screen */}
         {!isAuthenticated ? (
           <div className="flex-1 flex items-center justify-center p-6">
-            <form onSubmit={handleAdminAuth} className="w-full max-w-sm glass-panel p-6 rounded-2xl border border-[var(--border-color)] space-y-4 text-center">
-              <KeyIcon className="w-10 h-10 text-[var(--accent-emerald)] mx-auto" />
-              <div className="space-y-1">
-                <h4 className="text-base font-bold text-[var(--text-main)]">Admin Login Gate</h4>
-                <p className="text-xs text-[var(--text-muted)]">Sign in with Admin Credentials (kk3163019@gmail.com) to access panel.</p>
+            <form onSubmit={handlePasswordLogin} className="w-full max-w-sm space-y-4 p-6 rounded-2xl glass-panel border border-[var(--border-color)] bg-[var(--bg-primary)]">
+              <div className="text-center space-y-2">
+                <div className="w-12 h-12 rounded-full bg-[var(--accent-emerald)]/10 text-[var(--accent-emerald)] flex items-center justify-center mx-auto border border-[var(--accent-emerald)]/20">
+                  <ShieldIcon className="w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-bold text-[var(--text-main)]">Admin Operator Portal</h3>
+                <p className="text-xs text-[var(--text-muted)]">Enter operator passcode to manage live chats & registered users.</p>
               </div>
 
-              {authError && (
-                <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
-                  {authError}
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[var(--text-muted)]">Passcode</label>
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Enter passcode..."
+                  className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
+                />
+              </div>
 
-              <input
-                type="password"
-                required
-                placeholder="Enter Admin Password (@krishna0858L)"
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
-              />
+              {authError && <p className="text-xs text-rose-400 font-semibold">{authError}</p>}
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-[var(--accent-emerald)] text-white text-xs font-bold shadow-md"
+                className="w-full py-2.5 rounded-xl bg-[var(--accent-emerald)] text-white text-xs font-bold hover:opacity-90 transition-all shadow-md shadow-[var(--accent-emerald)]/20"
               >
-                Log In As Admin Operator
+                Unlock Operator Dashboard
+              </button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2 rounded-xl text-xs text-[var(--text-muted)] hover:text-[var(--text-main)]"
+              >
+                Cancel
               </button>
             </form>
           </div>
         ) : (
+          /* Authenticated Admin Dashboard */
           <div className="flex-1 flex flex-col overflow-hidden">
-            
-            {/* Operator Availability Toggle Bar */}
-            <div className="px-6 py-2.5 bg-[var(--bg-primary)] border-b border-[var(--border-color)] flex items-center justify-between">
+            {/* Header Bar */}
+            <div className="px-5 py-4 border-b border-[var(--border-color)] bg-[var(--bg-primary)] flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold text-[var(--text-muted)]">My Operator Status:</span>
-                <div className="flex gap-1.5 p-1 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)]">
-                  <button
-                    onClick={() => handleToggleStatus('online')}
-                    disabled={statusLoading}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-                      adminStatus === 'online' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400'
-                    }`}
-                  >
-                    <span>🟢 Online</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleToggleStatus('offline')}
-                    disabled={statusLoading}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
-                      adminStatus === 'offline' ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-400'
-                    }`}
-                  >
-                    <span>🔴 Offline</span>
-                  </button>
+                <div className="w-9 h-9 rounded-xl bg-[var(--accent-emerald)]/10 text-[var(--accent-emerald)] flex items-center justify-center border border-[var(--accent-emerald)]/20">
+                  <ShieldIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[var(--text-main)] leading-none">Krishna Admin Operator Panel</h3>
+                  <p className="text-xs text-[var(--text-muted)] pt-1">Real-Time WebSockets • MongoDB Atlas Sync</p>
                 </div>
               </div>
 
-              <div className="text-xs text-[var(--accent-emerald)] font-mono hidden sm:block">
-                MongoDB Atlas Active Collection: <span className="font-bold">{activeTab === 'chats' ? 'portfolio.conversations' : 'portfolio.users'}</span>
+              {/* Status Toggle & Action */}
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={toggleAdminStatus}
+                  disabled={statusLoading}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-2 ${
+                    adminStatus === 'online'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                      : 'bg-slate-500/10 border-slate-500/30 text-slate-400'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${adminStatus === 'online' ? 'bg-emerald-400 animate-ping' : 'bg-slate-400'}`} />
+                  <span>{adminStatus === 'online' ? '🟢 Operator Online' : '🔴 Operator Offline'}</span>
+                </button>
+
+                <button
+                  onClick={onClose}
+                  className="p-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                >
+                  <XIcon className="w-5 h-5" />
+                </button>
               </div>
             </div>
 
-            {/* TAB 1: LIVE CHATS */}
+            {/* Navigation Tabs */}
+            <div className="flex border-b border-[var(--border-color)] bg-[var(--bg-card)]">
+              <button
+                onClick={() => setActiveTab('chats')}
+                className={`px-5 py-2.5 text-xs font-bold border-b-2 transition-all ${
+                  activeTab === 'chats'
+                    ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                }`}
+              >
+                💬 Support Conversations ({conversations.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('users')}
+                className={`px-5 py-2.5 text-xs font-bold border-b-2 transition-all ${
+                  activeTab === 'users'
+                    ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                }`}
+              >
+                👥 Registered Users
+              </button>
+              <button
+                onClick={() => setActiveTab('analytics')}
+                className={`px-5 py-2.5 text-xs font-bold border-b-2 transition-all ${
+                  activeTab === 'analytics'
+                    ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                }`}
+              >
+                📊 Analytics
+              </button>
+            </div>
+
+            {/* Body */}
             {activeTab === 'chats' ? (
-              <div className="flex-1 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
-                
-                {/* Conversations Sidebar (4 cols) */}
-                <div className="md:col-span-4 border-r border-[var(--border-color)] flex flex-col bg-[var(--bg-primary)]/50">
-                  <div className="p-3 border-b border-[var(--border-color)] space-y-2">
-                    <input
-                      type="text"
-                      placeholder="Search visitor chats..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
-                    />
-
-                    <div className="flex gap-1">
-                      {['all', 'active', 'resolved'].map((st) => (
-                        <button
-                          key={st}
-                          onClick={() => setFilterStatus(st)}
-                          className={`flex-1 py-1 rounded text-[11px] font-semibold capitalize ${
-                            filterStatus === st ? 'bg-[var(--accent-emerald)] text-white' : 'text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {st}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-color)]">
-                    {conversations.length === 0 ? (
-                      <div className="p-8 text-center text-xs text-[var(--text-dim)]">No conversations found.</div>
-                    ) : (
-                      conversations.map((conv) => {
-                        const isSelected = selectedConv?.conversationId === conv.conversationId;
-                        return (
-                          <div
-                            key={conv.conversationId}
-                            onClick={() => setSelectedConv(conv)}
-                            className={`p-3.5 cursor-pointer space-y-1 ${
-                              isSelected ? 'bg-[var(--bg-card)] border-l-4 border-l-[var(--accent-emerald)]' : 'hover:bg-[var(--bg-card)]/50'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <h5 className="text-xs font-bold text-[var(--text-main)] truncate">{conv.visitorName}</h5>
-                              <span className="text-[10px] text-[var(--text-dim)] font-mono">
-                                {new Date(conv.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-[var(--accent-emerald)] truncate">{conv.visitorEmail}</div>
-                            <p className="text-[11px] text-[var(--text-muted)] truncate">{conv.lastMessage}</p>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+              <div className="flex-1 grid grid-cols-1 md:grid-cols-3 overflow-hidden">
+                {/* Conversations Sidebar */}
+                <div className="border-r border-[var(--border-color)] overflow-y-auto p-3 space-y-2 bg-[var(--bg-primary)]">
+                  {conversations.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-[var(--text-muted)]">No conversations found.</div>
+                  ) : (
+                    conversations.map((c) => (
+                      <button
+                        key={c.conversationId}
+                        onClick={() => setSelectedConv(c)}
+                        className={`w-full text-left p-3 rounded-xl border transition-all ${
+                          selectedConv?.conversationId === c.conversationId
+                            ? 'bg-[var(--accent-emerald)]/15 border-[var(--accent-emerald)]/40 text-[var(--text-main)]'
+                            : 'bg-[var(--bg-card)] border-[var(--border-color)] text-[var(--text-muted)] hover:border-[var(--accent-emerald)]/30'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-xs text-[var(--text-main)] truncate">{c.visitorName}</span>
+                          <span className="text-[10px] text-[var(--text-dim)]">{new Date(c.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                        <p className="text-[11px] line-clamp-1 mt-1 text-[var(--text-muted)]">{c.lastMessage}</p>
+                      </button>
+                    ))
+                  )}
                 </div>
 
-                {/* Active Chat Pane (8 cols) */}
-                <div className="md:col-span-8 flex flex-col bg-[var(--bg-secondary)]">
+                {/* Message View Area */}
+                <div className="col-span-2 flex flex-col justify-between overflow-hidden bg-[var(--bg-secondary)]">
                   {selectedConv ? (
                     <>
-                      <div className="p-4 bg-[var(--bg-card)] border-b border-[var(--border-color)] flex items-center justify-between">
+                      {/* Selected Conv Header */}
+                      <div className="p-3 border-b border-[var(--border-color)] bg-[var(--bg-card)] flex items-center justify-between">
                         <div>
-                          <h4 className="text-sm font-bold text-[var(--text-main)]">{selectedConv.visitorName}</h4>
-                          <div className="text-xs text-[var(--accent-emerald)] font-medium">{selectedConv.visitorEmail}</div>
+                          <h4 className="text-xs font-bold text-[var(--text-main)]">{selectedConv.visitorName}</h4>
+                          <span className="text-[10px] text-[var(--text-muted)]">{selectedConv.visitorEmail}</span>
                         </div>
+                        <span className="px-2.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 font-semibold">Active Session</span>
                       </div>
 
-                      <div className="flex-1 p-4 overflow-y-auto space-y-3 font-sans text-xs">
-                        {messages.map((msg, idx) => {
-                          const isAdmin = msg.senderType === 'admin';
-                          return (
-                            <div key={msg.messageId || idx} className={`flex flex-col ${isAdmin ? 'items-end' : 'items-start'}`}>
-                              <div className={`max-w-[80%] px-4 py-2.5 rounded-2xl ${
-                                isAdmin ? 'bg-[var(--accent-emerald)] text-white rounded-br-none shadow-md' : 'bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-main)] rounded-bl-none'
-                              }`}>
-                                <div className="text-[10px] font-bold mb-1 opacity-80">{isAdmin ? 'Krishna (Operator)' : msg.senderName}</div>
-                                <p className="whitespace-pre-wrap">{msg.message}</p>
-                              </div>
+                      {/* Messages List */}
+                      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                        {messages.map((m, idx) => (
+                          <div
+                            key={m.messageId || idx}
+                            className={`flex flex-col ${m.senderType === 'admin' ? 'items-end' : 'items-start'}`}
+                          >
+                            <div className={`max-w-[80%] p-3 rounded-2xl text-xs leading-relaxed ${
+                              m.senderType === 'admin'
+                                ? 'bg-[var(--accent-emerald)] text-white rounded-br-none'
+                                : 'bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-main)] rounded-bl-none'
+                            }`}>
+                              <p>{m.message}</p>
                             </div>
-                          );
-                        })}
+                            <span className="text-[10px] text-[var(--text-dim)] px-1 mt-1">
+                              {new Date(m.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        ))}
                         <div ref={messagesEndRef} />
                       </div>
 
-                      <form onSubmit={handleSendReply} className="p-3 bg-[var(--bg-card)] border-t border-[var(--border-color)] flex items-center gap-2">
+                      {/* Admin Reply Bar */}
+                      <form onSubmit={handleSendReply} className="p-3 border-t border-[var(--border-color)] bg-[var(--bg-primary)] flex items-center gap-2">
                         <input
                           type="text"
-                          placeholder="Type real-time reply..."
                           value={replyInput}
                           onChange={(e) => setReplyInput(e.target.value)}
-                          className="flex-1 px-4 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
+                          placeholder="Type response to visitor..."
+                          className="flex-1 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-3.5 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
                         />
                         <button
                           type="submit"
-                          disabled={replyLoading || !replyInput.trim()}
-                          className="px-4 py-2.5 rounded-xl bg-[var(--accent-emerald)] text-white font-bold text-xs flex items-center gap-1.5 hover:opacity-90 transition-all"
+                          disabled={!replyInput.trim() || replyLoading}
+                          className="px-4 py-2 rounded-xl bg-[var(--accent-emerald)] text-white text-xs font-bold disabled:opacity-40"
                         >
-                          <SendIcon className="w-4 h-4" />
-                          <span>Reply</span>
+                          Reply
                         </button>
                       </form>
                     </>
                   ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2 text-[var(--text-muted)]">
-                      <SparklesIcon className="w-10 h-10 text-[var(--accent-emerald)]" />
-                      <h4 className="text-sm font-bold text-[var(--text-main)]">Select a Visitor Chat</h4>
-                      <p className="text-xs">Choose a conversation from the left sidebar to start chatting.</p>
+                    <div className="flex-1 flex items-center justify-center p-6 text-xs text-[var(--text-muted)]">
+                      Select a conversation on the left to start live messaging.
                     </div>
                   )}
                 </div>
-
               </div>
-            ) : (
-              /* TAB 2: REGISTERED USERS LIST (MongoDB Atlas) */
-              <div className="flex-1 p-6 overflow-y-auto space-y-4 bg-[var(--bg-primary)]">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-base font-bold text-[var(--text-main)]">
-                      Registered Users in MongoDB Atlas ({registeredUsers.length})
-                    </h4>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      All users who signed up via Email or Firebase Google Authentication
-                    </p>
-                  </div>
-
-                  <input
-                    type="text"
-                    placeholder="Search name or email..."
-                    value={userSearchQuery}
-                    onChange={(e) => setUserSearchQuery(e.target.value)}
-                    className="px-3.5 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
-                  />
-                </div>
-
-                <div className="overflow-x-auto border border-[var(--border-color)] rounded-xl bg-[var(--bg-card)]">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-muted)] uppercase text-[10px]">
+            ) : activeTab === 'users' ? (
+              /* Users Tab */
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                <h4 className="text-xs font-bold text-[var(--text-dim)] uppercase tracking-wider">Registered Accounts ({registeredUsers.length})</h4>
+                <div className="overflow-x-auto rounded-xl border border-[var(--border-color)] bg-[var(--bg-primary)]">
+                  <table className="w-full text-left text-xs font-sans">
+                    <thead className="bg-[var(--bg-card)] text-[var(--text-muted)] border-b border-[var(--border-color)]">
+                      <tr>
                         <th className="p-3">User</th>
                         <th className="p-3">Email</th>
-                        <th className="p-3">Auth Method</th>
+                        <th className="p-3">Provider</th>
                         <th className="p-3">Role</th>
-                        <th className="p-3">Logins</th>
-                        <th className="p-3">Last Active</th>
-                        <th className="p-3 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[var(--border-color)] text-[var(--text-main)] font-sans">
-                      {filteredUsers.length === 0 ? (
-                        <tr>
-                          <td colSpan="7" className="p-6 text-center text-xs text-[var(--text-dim)]">
-                            No registered users found in MongoDB Atlas.
-                          </td>
+                    <tbody className="divide-y divide-[var(--border-color)]">
+                      {registeredUsers.map((u, idx) => (
+                        <tr key={idx} className="hover:bg-[var(--bg-card)]/50">
+                          <td className="p-3 font-semibold text-[var(--text-main)]">{u.name}</td>
+                          <td className="p-3 text-[var(--text-muted)]">{u.email}</td>
+                          <td className="p-3"><span className="px-2 py-0.5 rounded text-[10px] bg-blue-500/10 text-blue-400">{u.authProvider}</span></td>
+                          <td className="p-3"><span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-400">{u.role}</span></td>
                         </tr>
-                      ) : (
-                        filteredUsers.map((u) => (
-                          <tr key={u._id || u.email} className="hover:bg-[var(--bg-primary)]/50 transition-colors">
-                            <td className="p-3 font-bold flex items-center gap-2">
-                              {u.photoURL ? (
-                                <img src={u.photoURL} alt={u.name} className="w-6 h-6 rounded-full border border-emerald-500/30" />
-                              ) : (
-                                <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold flex items-center justify-center">
-                                  {u.name ? u.name.charAt(0) : 'U'}
-                                </div>
-                              )}
-                              <span>{u.name}</span>
-                            </td>
-                            <td className="p-3 font-mono text-[11px] text-[var(--accent-emerald)]">{u.email}</td>
-                            <td className="p-3">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                u.authProvider === 'google' ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20' : 'bg-slate-500/10 text-slate-300'
-                              }`}>
-                                {u.authProvider === 'google' ? '🌐 Google (Firebase)' : '✉️ Email Auth'}
-                              </span>
-                            </td>
-                            <td className="p-3">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                u.role === 'admin' ? 'bg-amber-500/20 text-amber-400' : 'bg-emerald-500/20 text-emerald-400'
-                              }`}>
-                                {u.role}
-                              </span>
-                            </td>
-                            <td className="p-3 font-mono">{u.loginCount || 1}</td>
-                            <td className="p-3 text-[11px] text-[var(--text-muted)]">
-                              {new Date(u.lastLogin || u.createdAt).toLocaleDateString()}
-                            </td>
-                            <td className="p-3 text-right">
-                              {u.email.toLowerCase() !== 'kk3163019@gmail.com' && (
-                                <button
-                                  onClick={() => handleDeleteUser(u.email)}
-                                  className="px-2.5 py-1 rounded bg-red-500/10 border border-red-500/20 text-red-400 text-[11px] font-semibold hover:bg-red-500/20 transition-all"
-                                >
-                                  Delete
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        ))
-                      )}
+                      ))}
                     </tbody>
                   </table>
                 </div>
               </div>
-            )}
+            ) : (
+              /* Analytics Tab */
+              <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                <div>
+                  <h4 className="text-base font-bold text-[var(--text-main)]">Privacy-Friendly Portfolio Analytics</h4>
+                  <p className="text-xs text-[var(--text-muted)]">Real-time aggregate visit counters and engagement metrics.</p>
+                </div>
 
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-center space-y-1">
+                    <span className="text-xs text-[var(--text-muted)] block">Portfolio Visits</span>
+                    <span className="text-2xl font-black text-[var(--accent-emerald)]">{analytics.visits}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-center space-y-1">
+                    <span className="text-xs text-[var(--text-muted)] block">Project Views</span>
+                    <span className="text-2xl font-black text-blue-400">{analytics.projectViews}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-center space-y-1">
+                    <span className="text-xs text-[var(--text-muted)] block">Resume Downloads</span>
+                    <span className="text-2xl font-black text-amber-400">{analytics.resumeDownloads}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-center space-y-1">
+                    <span className="text-xs text-[var(--text-muted)] block">Chat Sessions</span>
+                    <span className="text-2xl font-black text-indigo-400">{analytics.chatSessions}</span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
-
       </div>
     </div>
   );

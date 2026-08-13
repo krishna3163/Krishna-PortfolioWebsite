@@ -124,6 +124,7 @@ export const projectsData = [
     badge: "Featured Flagship",
     shortDesc: "A modular Java Spring Boot microservice application featuring doctor discovery, location/gender search filtering, appointment queue booking, and Google Gemini AI assistance.",
     problemSolved: "Traditional hospital booking platforms lack automated preliminary triage and intelligent query handling. This system bridges doctor discovery with an AI advisory engine to guide patients before booking.",
+    solution: "Built a modular microservices backend with Spring Boot 3 & PostgreSQL. Integrated Google Gemini API via Spring RestTemplate to deliver real-time symptom analysis and patient triage guidance before appointment confirmation.",
     technologies: ["Java", "Spring Boot", "Microservices", "Spring Data JPA", "PostgreSQL", "Spring Security", "Google Gemini API", "Maven", "Postman"],
     keyFeatures: [
       "Doctor Discovery & Search: Search doctors by medical specialization, location, and gender filtering.",
@@ -132,6 +133,14 @@ export const projectsData = [
       "Security & Authentication: Secure API endpoints with request validation and user authentication.",
       "Microservices Architecture: Modular backend components organized for scalability and independent deployment.",
       "PostgreSQL Integration: Relational database mapping using Spring Data JPA entities and custom repository methods."
+    ],
+    challenges: [
+      "Handling asynchronous AI latency when streaming response tokens to the frontend while keeping REST controller response times low.",
+      "Designing complex database queries in Spring Data JPA for multi-parameter doctor filtering across locations and medical specialties."
+    ],
+    whatILearned: [
+      "Mastered REST client integration with Google Gemini LLM APIs in Spring Boot.",
+      "Learned microservice domain isolation, entity relationship mapping, and database transaction boundaries using @Transactional."
     ],
     architecture: {
       type: "Microservices Architecture",
@@ -159,6 +168,7 @@ export const projectsData = [
     badge: "Android & Mobile",
     shortDesc: "An Android productivity application built with Java based on the Pomodoro technique, featuring custom focus timers, notification reminders, distraction blocking, and customizable light/dark themes.",
     problemSolved: "Helps students and developers stay in the flow state by gamifying focus sessions and blocking intrusive smartphone notifications during work intervals.",
+    solution: "Designed a clean Android MVC app with a background timer service, custom BroadcastReceivers for alarm triggers, and SharedPreferences for persistent user theme options.",
     technologies: ["Java", "Android SDK", "Google APIs", "Git", "GitHub", "XML UI Layouts"],
     keyFeatures: [
       "Pomodoro Focus Engine: Customizable work and break interval timers with acoustic notifications.",
@@ -166,6 +176,14 @@ export const projectsData = [
       "Google APIs Integration: Utilizes Google services to enhance application utility and device sync.",
       "Custom UI Themes: Seamless toggle between Dark and Light mode tailored for night coding sessions.",
       "Version Control: Built with clean Git history and modular activity architecture."
+    ],
+    challenges: [
+      "Managing Android Background Service lifecycles across modern Android OS battery optimization rules.",
+      "Preventing timer thread desynchronization during device screen lock."
+    ],
+    whatILearned: [
+      "Deep understanding of Android Activity lifecycles, Intent Services, and BroadcastReceivers.",
+      "Practical experience in mobile UX, SharedPreferences persistence, and XML UI styling."
     ],
     architecture: {
       type: "Android MVC / Service Architecture",
@@ -192,6 +210,7 @@ export const projectsData = [
     badge: "Enterprise Backend",
     shortDesc: "A complete Spring Boot REST API application managing student records, course enrollments, grade distributions, and administrative roles with PostgreSQL and Spring Security.",
     problemSolved: "Streamlines academic record management with secure role-based access control (Admin vs Student), input validation, and full CRUD REST endpoints.",
+    solution: "Engineered a 3-tier Spring Boot architecture using `@RestController`, `@Service`, and `@Repository` with Spring Security JWT authentication and RFC-7807 global exception handling.",
     technologies: ["Java", "Spring Boot", "Spring Security", "Spring Data JPA", "PostgreSQL", "MySQL", "Postman", "Maven"],
     keyFeatures: [
       "Full CRUD Operations: Complete endpoints to create, read, update, and delete student & course records.",
@@ -199,6 +218,14 @@ export const projectsData = [
       "Database Mapping: Relational tables with foreign key constraints, one-to-many grade relations in PostgreSQL.",
       "Exception Handling: Custom `@ControllerAdvice` returning clean RFC-7807 error payloads.",
       "Postman Collection: Comprehensive test suite for endpoint validation and automated regression testing."
+    ],
+    challenges: [
+      "Constructing flexible Spring Security authorization rules without breaking legacy endpoints.",
+      "Preventing N+1 database queries when fetching student enrollment lists with nested courses."
+    ],
+    whatILearned: [
+      "Advanced usage of Spring Security 6 stateless security filter chains.",
+      "Optimizing Hibernate/JPA fetch strategies and writing custom JPQL join queries."
     ],
     architecture: {
       type: "Layered Spring Architecture",
@@ -226,12 +253,21 @@ export const projectsData = [
     badge: "100+ Solved",
     shortDesc: "A repository of 100+ clean Java implementations of core Data Structures & Algorithms, complete with complexity analysis and edge-case handling.",
     problemSolved: "Demonstrates practical algorithmic thinking, memory management, and time/space optimization required for high-performance software systems.",
+    solution: "Curated 100+ Java algorithm solutions grouped by key patterns (Sliding Window, Two Pointers, DFS/BFS, Dynamic Programming) with Big-O comments and unit test verification.",
     technologies: ["Java 17", "Data Structures", "Algorithms", "LeetCode", "JUnit Testing"],
     keyFeatures: [
       "100+ Verified Solutions: Solved on LeetCode using pure Java.",
       "Topic Coverage: Arrays, Strings, Linked Lists, Stacks, Queues, Binary Trees, Graph Traversal (BFS/DFS), Dynamic Programming, and Recursion.",
       "Complexity Documentation: Every solution includes asymptotic Big-O time and space complexity notes.",
       "Clean Code Standards: Follows standard Java naming conventions and modular method breakdown."
+    ],
+    challenges: [
+      "Optimizing exponential recursive DP solutions down to linear time using memoization and bottom-up tabulation.",
+      "Memory tuning for graph traversal algorithms on large input datasets."
+    ],
+    whatILearned: [
+      "Developed deep intuition for asymptotic complexity trade-offs.",
+      "Gained fluency in clean, bug-free Java code implementation under time constraints."
     ],
     architecture: {
       type: "Algorithmic Repository",

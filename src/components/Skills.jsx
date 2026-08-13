@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { skillCategories } from '../data/portfolioData';
 import { DynamicIcon } from './Icons';
+import { CodingProfileDashboard } from './CodingProfileDashboard';
 
 export const Skills = () => {
   const [activeCategory, setActiveCategory] = useState('all');
@@ -36,8 +37,11 @@ export const Skills = () => {
           </p>
         </div>
 
+        {/* Live Coding Profiles (LeetCode + GitHub Stats) */}
+        <CodingProfileDashboard />
+
         {/* Filter Tabs */}
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-6 border-t border-[var(--border-color)]/60">
           {categories.map((cat) => (
             <button
               key={cat.id}

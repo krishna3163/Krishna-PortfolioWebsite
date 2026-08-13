@@ -9,11 +9,12 @@ import {
   LeetcodeIcon, 
   PhoneIcon, 
   MapPinIcon,
-  SparklesIcon
+  SparklesIcon,
+  FileTextIcon
 } from './Icons';
 import { InteractiveTerminal } from './InteractiveTerminal';
 
-export const Hero = () => {
+export const Hero = ({ onOpenRecruiter, onOpenResume, onOpenChat }) => {
   return (
     <section id="home" className="relative pt-28 pb-16 md:pt-36 md:pb-24 overflow-hidden">
       {/* Glow background accent */}
@@ -25,10 +26,19 @@ export const Hero = () => {
           {/* Left Column: Hero Copy */}
           <div className="lg:col-span-7 space-y-6">
             
-            {/* Status pill badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full badge-emerald text-xs font-semibold tracking-wide">
-              <span className="w-2 h-2 rounded-full bg-[var(--accent-emerald)] animate-ping" />
-              <span>{personalInfo.statusBadge}</span>
+            {/* Status pill badge & Recruiter trigger */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full badge-emerald text-xs font-semibold tracking-wide">
+                <span className="w-2 h-2 rounded-full bg-[var(--accent-emerald)] animate-ping" />
+                <span>{personalInfo.statusBadge}</span>
+              </div>
+
+              <button
+                onClick={onOpenRecruiter}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold hover:bg-emerald-500/20 transition-all"
+              >
+                <span>⚡ Recruiter Mode</span>
+              </button>
             </div>
 
             {/* Main Title & Headline */}
@@ -65,28 +75,27 @@ export const Hero = () => {
 
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <a
-                href="#projects"
+              <button
+                onClick={onOpenRecruiter}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[var(--accent-emerald)] to-[var(--accent-teal)] text-white font-semibold text-sm shadow-lg shadow-[var(--accent-emerald)]/25 hover:scale-[1.02] active:scale-[0.98] transition-all"
               >
-                <span>View Projects</span>
+                <span>⚡ Recruiter 30-Sec View</span>
                 <ChevronRightIcon className="w-4 h-4" />
-              </a>
+              </button>
 
-              <a
-                href={personalInfo.resumePath}
-                download="Krishna_Resume.pdf"
+              <button
+                onClick={onOpenResume}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-main)] hover:border-[var(--accent-emerald)]/50 font-semibold text-sm hover:scale-[1.02] active:scale-[0.98] transition-all"
               >
-                <DownloadIcon className="w-4 h-4 text-[var(--accent-emerald)]" />
-                <span>Download Resume</span>
-              </a>
+                <FileTextIcon className="w-4 h-4 text-[var(--accent-emerald)]" />
+                <span>View Resume PDF</span>
+              </button>
 
               <a
-                href="#contact"
+                href="#projects"
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)] font-semibold text-sm transition-all"
               >
-                <span>Contact Me</span>
+                <span>Browse Projects</span>
               </a>
             </div>
 
@@ -130,9 +139,13 @@ export const Hero = () => {
 
           </div>
 
-          {/* Right Column: Live Interactive REST Terminal */}
+          {/* Right Column: Live Interactive REST Terminal & CLI */}
           <div className="lg:col-span-5">
-            <InteractiveTerminal />
+            <InteractiveTerminal 
+              onOpenResume={onOpenResume}
+              onOpenChat={onOpenChat}
+              onOpenRecruiter={onOpenRecruiter}
+            />
           </div>
 
         </div>

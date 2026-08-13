@@ -10,7 +10,6 @@ import {
   ShieldIcon
 } from './Icons';
 
-// Simple MessageSquareIcon definition if needed
 const ChatIcon = (props) => (
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" {...props}>
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -19,6 +18,8 @@ const ChatIcon = (props) => (
 
 export const LiveChatWidget = ({ onOpenAdmin }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('live'); // 'live' | 'ai'
+
   const [adminInfo, setAdminInfo] = useState({
     status: 'online',
     offlineText: 'Usually replies instantly',
@@ -34,9 +35,15 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
   // Chat State
   const [messages, setMessages] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
   const [adminTyping, setAdminTyping] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  // AI Assistant State
+  const [aiMessages, setAiMessages] = useState([
+    { id: 'ai-welcome', sender: 'ai', text: 'Hi! I am Krishna\'s AI Assistant 🤖. Ask me anything about Krishna\'s Spring Boot projects, 100+ LeetCode solutions, skills, or resume!' }
+  ]);
+  const [aiInput, setAiInput] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
 
   // Offline Form State
   const [offlineSubmitted, setOfflineSubmitted] = useState(false);
@@ -67,10 +74,10 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
     }
   }, []);
 
-  // Fetch Current Admin Status
+  // Fetch Admin Status
   const fetchAdminStatus = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/chat/admin-status');
+      const res = await fetch('/api/chat/admin-status');
       const data = await res.json();
       if (data.success) {
         setAdminInfo({
@@ -79,24 +86,21 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
           displayBadge: data.displayBadge
         });
       }
-    } catch (err) {
-      console.warn('⚠️ Could not connect to chat backend.');
-    }
+    } catch (err) {}
   };
 
   useEffect(() => {
     fetchAdminStatus();
-    const interval = setInterval(fetchAdminStatus, 30000); // refresh every 30s
+    const interval = setInterval(fetchAdminStatus, 30000);
     return () => clearInterval(interval);
   }, []);
 
   // Connect Real-time WebSockets
   useEffect(() => {
-    const socket = io('http://localhost:5000');
+    const socket = io();
     socketRef.current = socket;
 
     socket.on('connect', () => {
-      console.log('⚡ Socket.io connected for chat widget');
       if (conversationId) {
         socket.emit('join_conversation', { conversationId });
       }
@@ -137,7 +141,7 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
   // Load existing messages for conversation
   useEffect(() => {
     if (conversationId) {
-      fetch(`http://localhost:5000/api/chat/messages/${conversationId}`)
+      fetch(`/api/chat/messages/${conversationId}`)
         .then((res) => res.json())
         .then((data) => {
           if (data.success && data.messages) {
@@ -151,7 +155,7 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
   // Auto Scroll
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, adminTyping]);
+  }, [messages, aiMessages, adminTyping, aiLoading]);
 
   const handleSendMessage = (e) => {
     e.preventDefault();
@@ -183,13 +187,42 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
     setInputMessage('');
   };
 
+  const handleAiAsk = async (e) => {
+    e.preventDefault();
+    if (!aiInput.trim()) return;
+
+    const userText = aiInput.trim();
+    const userMsg = { id: `user-${Date.now()}`, sender: 'user', text: userText };
+    setAiMessages(prev => [...prev, userMsg]);
+    setAiInput('');
+    setAiLoading(true);
+
+    try {
+      const res = await fetch('/api/ai/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: userText })
+      });
+      const data = await res.json();
+      setAiLoading(false);
+      if (data.success && data.answer) {
+        setAiMessages(prev => [...prev, { id: `ai-${Date.now()}`, sender: 'ai', text: data.answer }]);
+      } else {
+        setAiMessages(prev => [...prev, { id: `ai-${Date.now()}`, sender: 'ai', text: 'Sorry, I couldn\'t process that question right now.' }]);
+      }
+    } catch (err) {
+      setAiLoading(false);
+      setAiMessages(prev => [...prev, { id: `ai-${Date.now()}`, sender: 'ai', text: 'Krishna is a Java Backend Developer with 100+ LeetCode solved. Feel free to contact him at kk3163019@gmail.com!' }]);
+    }
+  };
+
   const handleOfflineSubmit = async (e) => {
     e.preventDefault();
     if (!visitorInfo.name || !visitorInfo.email || !inputMessage) return;
 
     setLoading(true);
     try {
-      const res = await fetch('http://localhost:5000/api/chat/offline-message', {
+      const res = await fetch('/api/chat/offline-message', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -240,7 +273,7 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
           </div>
 
           <span className="text-xs font-bold tracking-wide pr-1 hidden sm:inline">
-            Chat with Krishna
+            Chat & AI Assistant
           </span>
 
           {/* Unread Message Badge */}
@@ -270,7 +303,7 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
 
               <div>
                 <h4 className="text-sm font-bold text-[var(--text-main)] leading-none">
-                  Krishna Kumar
+                  Krishna Support & AI
                 </h4>
                 <div className="flex items-center gap-1.5 pt-1 text-[11px] font-medium">
                   <span className={adminInfo.status === 'online' ? 'text-emerald-400' : 'text-slate-400'}>
@@ -301,160 +334,162 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
             </div>
           </div>
 
-          {/* Mode 1: ONLINE REAL-TIME CHAT */}
-          {adminInfo.status === 'online' ? (
-            <div className="flex-1 flex flex-col overflow-hidden">
-              
-              {/* Messages Body */}
-              <div className="flex-1 p-4 overflow-y-auto space-y-3 text-xs font-sans">
-                
-                {/* Greeting Note */}
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] leading-relaxed">
-                  👋 <strong>Hi! I'm Krishna.</strong> Ask me anything about my Spring Boot microservices, AI integrations, or internship opportunities!
-                </div>
+          {/* Mode Switch Tabs */}
+          <div className="flex border-b border-[var(--border-color)] bg-[var(--bg-primary)]">
+            <button
+              onClick={() => setActiveTab('live')}
+              className={`flex-1 py-2 text-xs font-bold text-center border-b-2 transition-all ${
+                activeTab === 'live'
+                  ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
+              }`}
+            >
+              💬 Live Chat
+            </button>
+            <button
+              onClick={() => setActiveTab('ai')}
+              className={`flex-1 py-2 text-xs font-bold text-center border-b-2 transition-all flex items-center justify-center gap-1.5 ${
+                activeTab === 'ai'
+                  ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'
+              }`}
+            >
+              <SparklesIcon className="w-3.5 h-3.5" />
+              <span>🤖 AI Assistant</span>
+            </button>
+          </div>
 
-                {messages.map((msg, idx) => {
-                  const isUser = msg.senderType === 'visitor';
-                  return (
+          {/* Tab 1: Live Chat */}
+          {activeTab === 'live' ? (
+            <div className="flex-1 flex flex-col justify-between overflow-hidden">
+              {/* Message List */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {messages.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-[var(--text-muted)] space-y-2">
+                    <p className="font-semibold text-[var(--text-main)]">Send Krishna a direct message!</p>
+                    <p>Whether it's an internship inquiry, project question, or tech discussion, he'll reply back.</p>
+                  </div>
+                ) : (
+                  messages.map((msg, idx) => (
                     <div
                       key={msg.messageId || idx}
-                      className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
+                      className={`flex flex-col ${
+                        msg.senderType === 'visitor' ? 'items-end' : 'items-start'
+                      }`}
                     >
                       <div
-                        className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
-                          isUser
-                            ? 'bg-[var(--accent-emerald)] text-white rounded-br-none shadow-md'
-                            : 'bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-main)] rounded-bl-none'
+                        className={`max-w-[80%] p-3 rounded-2xl text-xs leading-relaxed ${
+                          msg.senderType === 'visitor'
+                            ? 'bg-[var(--accent-emerald)] text-white rounded-br-none'
+                            : 'bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-main)] rounded-bl-none'
                         }`}
                       >
-                        {!isUser && (
-                          <div className="text-[10px] font-bold text-[var(--accent-emerald)] mb-1">
-                            Krishna (Software Engineer)
-                          </div>
-                        )}
-                        <p className="whitespace-pre-wrap">{msg.message}</p>
+                        <p>{msg.message}</p>
                       </div>
-                      <span className="text-[9px] text-[var(--text-dim)] pt-1 px-1">
-                        {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      <span className="text-[10px] text-[var(--text-dim)] px-1 mt-1">
+                        {new Date(msg.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
-                  );
-                })}
+                  ))
+                )}
 
                 {/* Admin Typing Indicator */}
                 {adminTyping && (
-                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--accent-emerald)] italic py-1">
-                    <SparklesIcon className="w-3.5 h-3.5 animate-spin" />
-                    <span>Krishna is typing...</span>
+                  <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] italic">
+                    <span className="w-2 h-2 rounded-full bg-[var(--accent-emerald)] animate-ping" />
+                    <span>Krishna is typing a reply...</span>
                   </div>
                 )}
-
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Input Form */}
-              <form onSubmit={handleSendMessage} className="p-3 bg-[var(--bg-card)] border-t border-[var(--border-color)] flex items-center gap-2">
+              {/* Chat Input Bar */}
+              <form onSubmit={handleSendMessage} className="p-3 border-t border-[var(--border-color)] bg-[var(--bg-primary)] flex items-center gap-2">
                 <input
                   type="text"
-                  placeholder="Type a message..."
                   value={inputMessage}
                   onChange={(e) => setInputMessage(e.target.value)}
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
+                  placeholder="Type your message to Krishna..."
+                  className="flex-1 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-3.5 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
                 />
                 <button
                   type="submit"
                   disabled={!inputMessage.trim()}
-                  className="p-2.5 rounded-xl bg-[var(--accent-emerald)] text-white hover:opacity-90 disabled:opacity-40 transition-all"
+                  className="p-2.5 rounded-xl bg-[var(--accent-emerald)] text-white disabled:opacity-40 hover:opacity-90 transition-all shrink-0"
                 >
                   <SendIcon className="w-4 h-4" />
                 </button>
               </form>
-
             </div>
           ) : (
-            /* Mode 2: OFFLINE MESSAGE FORM */
-            <div className="flex-1 p-5 overflow-y-auto space-y-4">
-              
-              {offlineSubmitted ? (
-                <div className="text-center space-y-3 py-8 animate-in fade-in duration-300">
-                  <CheckCircleIcon className="w-12 h-12 text-[var(--accent-emerald)] mx-auto animate-bounce" />
-                  <h4 className="text-base font-bold text-[var(--text-main)]">Message Sent Successfully!</h4>
-                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                    Krishna has received an email alert and will reply to <span className="font-semibold text-[var(--text-main)]">{visitorInfo.email}</span> as soon as possible.
-                  </p>
-                  <button
-                    onClick={() => setOfflineSubmitted(false)}
-                    className="px-4 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] text-xs text-[var(--text-main)] hover:border-[var(--accent-emerald)]"
+            /* Tab 2: AI Portfolio Assistant */
+            <div className="flex-1 flex flex-col justify-between overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {aiMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${
+                      msg.sender === 'user' ? 'items-end' : 'items-start'
+                    }`}
                   >
-                    Send Another Message
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleOfflineSubmit} className="space-y-3">
-                  <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300 space-y-1">
-                    <div className="font-bold text-amber-400">🔴 Krishna is currently offline</div>
-                    <p className="text-[11px] text-slate-400">
-                      Leave a message below. Krishna will receive an instant email notification and reply shortly.
-                    </p>
+                    <div
+                      className={`max-w-[85%] p-3 rounded-2xl text-xs leading-relaxed ${
+                        msg.sender === 'user'
+                          ? 'bg-emerald-600 text-white rounded-br-none'
+                          : 'bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-main)] rounded-bl-none'
+                      }`}
+                    >
+                      <p className="whitespace-pre-wrap">{msg.text}</p>
+                    </div>
                   </div>
+                ))}
 
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-[var(--text-muted)]">Your Name *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Rahul Verma"
-                      value={visitorInfo.name}
-                      onChange={(e) => setVisitorInfo({ ...visitorInfo, name: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
-                    />
+                {aiLoading && (
+                  <div className="flex items-center gap-2 text-xs text-emerald-400 italic">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    <span>AI Assistant thinking...</span>
                   </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
 
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-[var(--text-muted)]">Email Address *</label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="e.g. rahul@example.com"
-                      value={visitorInfo.email}
-                      onChange={(e) => setVisitorInfo({ ...visitorInfo, email: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-[var(--text-muted)]">Subject (Optional)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Project Inquiry"
-                      value={visitorInfo.subject}
-                      onChange={(e) => setVisitorInfo({ ...visitorInfo, subject: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-[var(--text-muted)]">Message *</label>
-                    <textarea
-                      required
-                      rows="3"
-                      placeholder="Type your message here..."
-                      value={inputMessage}
-                      onChange={(e) => setInputMessage(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)] resize-none"
-                    ></textarea>
-                  </div>
-
+              {/* AI Quick Prompts */}
+              <div className="px-3 py-1.5 flex flex-wrap gap-1 border-t border-[var(--border-color)] bg-[var(--bg-card)]/50">
+                {[
+                  "Best Spring Boot Project?",
+                  "LeetCode DSA Stats?",
+                  "Focus Pet Android App?",
+                  "Is Krishna available for internship?"
+                ].map((prompt, idx) => (
                   <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[var(--accent-emerald)] to-[var(--accent-teal)] text-white text-xs font-bold shadow-md hover:opacity-95 transition-all flex items-center justify-center gap-2"
+                    key={idx}
+                    onClick={() => {
+                      setAiInput(prompt);
+                    }}
+                    className="px-2 py-0.5 rounded text-[10px] bg-[var(--bg-primary)] border border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--accent-emerald)] transition-all"
                   >
-                    {loading ? 'Sending Message...' : 'Send Message'}
+                    {prompt}
                   </button>
-                </form>
-              )}
+                ))}
+              </div>
 
+              {/* AI Input Bar */}
+              <form onSubmit={handleAiAsk} className="p-3 border-t border-[var(--border-color)] bg-[var(--bg-primary)] flex items-center gap-2">
+                <input
+                  type="text"
+                  value={aiInput}
+                  onChange={(e) => setAiInput(e.target.value)}
+                  placeholder="Ask AI about Krishna's projects, skills..."
+                  className="flex-1 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-3.5 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent-emerald)]"
+                />
+                <button
+                  type="submit"
+                  disabled={!aiInput.trim() || aiLoading}
+                  className="p-2.5 rounded-xl bg-[var(--accent-emerald)] text-white disabled:opacity-40 hover:opacity-90 transition-all shrink-0"
+                >
+                  <SendIcon className="w-4 h-4" />
+                </button>
+              </form>
             </div>
           )}
 

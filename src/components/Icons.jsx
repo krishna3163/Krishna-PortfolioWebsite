@@ -344,6 +344,30 @@ export const BoxIcon = (props) => (
   </IconWrapper>
 );
 
+export const PrinterIcon = (props) => (
+  <IconWrapper {...props}>
+    <polyline points="6 9 6 2 18 2 18 9" />
+    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <rect width="12" height="8" x="6" y="14" />
+  </IconWrapper>
+);
+
+export const LogOutIcon = (props) => (
+  <IconWrapper {...props}>
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <polyline points="16 17 21 12 16 7" />
+    <line x1="21" x2="9" y1="12" y2="12" />
+  </IconWrapper>
+);
+
+export const AlertTriangleIcon = (props) => (
+  <IconWrapper {...props}>
+    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+    <line x1="12" x2="12" y1="9" y2="13" />
+    <line x1="12" x2="12.01" y1="17" y2="17" />
+  </IconWrapper>
+);
+
 export const DynamicIcon = ({ name, className = "w-5 h-5" }) => {
   const iconMap = {
     Server: ServerIcon,
