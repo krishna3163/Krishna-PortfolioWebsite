@@ -97,7 +97,8 @@ export const LiveChatWidget = ({ onOpenAdmin }) => {
 
   // Connect Real-time WebSockets
   useEffect(() => {
-    const socket = io();
+    const socketUrl = import.meta.env.VITE_SERVER_URL || undefined;
+    const socket = io(socketUrl);
     socketRef.current = socket;
 
     socket.on('connect', () => {

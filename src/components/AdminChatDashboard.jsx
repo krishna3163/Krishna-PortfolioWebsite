@@ -61,7 +61,8 @@ export const AdminChatDashboard = ({ isOpen, onClose, currentUser }) => {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const socket = io();
+    const socketUrl = import.meta.env.VITE_SERVER_URL || undefined;
+    const socket = io(socketUrl);
     socketRef.current = socket;
 
     socket.emit('join_admin_room', { adminPassword: 'krishna123' });
