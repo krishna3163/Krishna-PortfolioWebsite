@@ -29,6 +29,25 @@ const generateAuthToken = (user) => {
   return Buffer.from(JSON.stringify(payload)).toString('base64url');
 };
 
+const verifyAuthToken = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ success: false, message: 'Authentication token required.' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  try {
+    const payload = JSON.parse(Buffer.from(token, 'base64url').toString());
+    if (payload.exp && payload.exp * 1000 < Date.now()) {
+      return res.status(401).json({ success: false, message: 'Session expired. Please log in again.' });
+    }
+    req.user = payload;
+    next();
+  } catch (err) {
+    return res.status(401).json({ success: false, message: 'Invalid authentication token.' });
+  }
+};
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 

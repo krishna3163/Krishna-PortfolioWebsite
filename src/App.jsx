@@ -41,15 +41,33 @@ export function App() {
     }
   }, [theme]);
 
-  // Check URL query parameters for ?admin=true or saved user session
+  // Check saved user session & token expiration
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('admin') === 'true') {
-      setAdminModalOpen(true);
-    }
-
+    const savedToken = localStorage.getItem('krishna_auth_token');
     const savedUser = localStorage.getItem('krishna_user_session');
-    if (savedUser) {
+
+    if (savedToken) {
+      try {
+        const base64Url = savedToken.split('.')[0] || savedToken;
+        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+        const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+        const parsed = JSON.parse(jsonPayload);
+
+        // Check if token session has expired
+        if (parsed.exp && parsed.exp * 1000 < Date.now()) {
+          console.warn('🔒 Session expired. Logging out.');
+          localStorage.removeItem('krishna_auth_token');
+          localStorage.removeItem('krishna_user_session');
+          setCurrentUser(null);
+        } else if (savedUser) {
+          setCurrentUser(JSON.parse(savedUser));
+        }
+      } catch (e) {
+        if (savedUser) {
+          try { setCurrentUser(JSON.parse(savedUser)); } catch (err) {}
+        }
+      }
+    } else if (savedUser) {
       try {
         setCurrentUser(JSON.parse(savedUser));
       } catch (e) {}
